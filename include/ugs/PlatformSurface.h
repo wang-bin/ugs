@@ -63,7 +63,7 @@ public:
     static PlatformSurface* create(Type type = Type::Default) {return create(nullptr, type);}
     // param handle is exsiting native window handle. for android, ios etc..
     // TODO: if handle is not null, create a wrapper(call resetNativeHandle?). if null, create internal window/surface, e.g. x11, win32 surface
-    static PlatformSurface* create(void* handle, Type type = Type::Default);
+    static PlatformSurface* create(void* handle, Type type = Type::Default, void* resource = nullptr);
     virtual ~PlatformSurface();
     Type type() const;
     void setEventCallback(const std::function<void()>& cb); // TODO: void(Event) as callback and remove event queue which can be implemented externally
@@ -80,7 +80,7 @@ public:
 // Keep the native handle alive while a render context uses it.
     virtual std::shared_ptr<void> retainNativeHandleForVulkan() const {return {nativeHandleForVulkan(), [](void*){}};}
     virtual std::shared_ptr<void> retainNativeHandleForGL() const {return {nativeHandleForGL(), [](void*){}};}
-    virtual void* nativeResource() const {return nullptr;} // extra resource required by gfx context, e.g. wayland and x11 display
+    virtual void* nativeResource() const; // extra resource required by gfx context, e.g. wayland and x11 display
     virtual void submit() {}
     virtual bool size(int *w, int *h) const {return false;}
     virtual void resize(int w, int h);
@@ -99,7 +99,7 @@ protected:
     // NOTE: it's recommended to call resize(w, h) in the callback
     void setNativeHandleChangeCallback(const std::function<void(void* old)>& cb);
 
-    PlatformSurface(Type type = Type::Default);
+    PlatformSurface(Type type = Type::Default, void* resource = nullptr);
 private:
     void pushEvent(Event&& e);
     class Private;
