@@ -1,5 +1,6 @@
 /*
- * Copyright (c) 2017-2024 WangBin <wbsecg1 at gmail.com>
+ * Copyright (c) 2017-2026 WangBin <wbsecg1 at gmail.com>
+ * AI participated
  * This file is part of UGS (Universal Graphics Surface)
  * Source code: https://github.com/wang-bin/ugs
  *
@@ -22,6 +23,8 @@ public:
     WaylandSurface();
     ~WaylandSurface() override;
     void* nativeResource() const override { return display_;}
+    // Vulkan WSI needs wl_surface*; GL/EGL uses wl_egl_window from WaylandEGLSurface::nativeHandle().
+    void* nativeHandleForVulkan() const override { return surface_;}
     void processEvents() override;
 
 protected:
