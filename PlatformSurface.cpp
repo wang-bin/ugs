@@ -35,6 +35,11 @@ typedef PlatformSurface* (*surface_creator)(void*);
 // TODO: print what is creating
 PlatformSurface* PlatformSurface::create(void* handle, Type type)
 {
+    return create(handle, type, nullptr);
+}
+
+PlatformSurface* PlatformSurface::create(void* handle, Type type, void* resource)
+{
     // android, ios and winrt surface does not create native handle internally, so do not check nativeHandle()
 #ifdef __ANDROID__
     return create_android_surface();
@@ -49,7 +54,7 @@ PlatformSurface* PlatformSurface::create(void* handle, Type type)
      && type != Type::Default
 #endif
      )
-        return new PlatformSurface(type);
+        return new PlatformSurface(type, resource);
 #ifdef HAVE_WAYLAND
     if (type == Type::Wayland)
         return create_wayland_surface(handle);
@@ -101,8 +106,9 @@ class PlatformSurface::Private
 {
 public:
     bool closed = false;
-    PlatformSurface::Type type = PlatformSurface::Type::Default;
+    const PlatformSurface::Type type;
     atomic<void*> native_handle{nullptr};
+    void* const native_resource;
     std::function<void(void*)> handle_cb = nullptr;
     std::function<void()> cb = nullptr;
     mpsc_fifo<PlatformSurface::Event> events;
@@ -110,9 +116,13 @@ public:
 };
 
 PlatformSurface::PlatformSurface(Type type)
-    : d(new Private())
+    : PlatformSurface(type, nullptr)
 {
-    d->type = type;
+}
+
+PlatformSurface::PlatformSurface(Type type, void* resource)
+    : d(new Private{.type = type, .native_resource = resource})
+{
 }
 
 PlatformSurface::~PlatformSurface()
@@ -154,6 +164,11 @@ void PlatformSurface::setNativeHandleChangeCallback(const function<void(void*)>&
 void* PlatformSurface::nativeHandle() const
 {
     return d->native_handle.load(memory_order::acquire);
+}
+
+void* PlatformSurface::nativeResource() const
+{
+    return d->native_resource;
 }
 
 void PlatformSurface::setEventCallback(const function<void()>& cb)
