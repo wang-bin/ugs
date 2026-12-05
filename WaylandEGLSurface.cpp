@@ -1,5 +1,6 @@
 /*
- * Copyright (c) 2017-2024 WangBin <wbsecg1 at gmail.com>
+ * Copyright (c) 2017-2026 WangBin <wbsecg1 at gmail.com>
+ * AI participated
  * Universal Graphics Surface
  * Source code: https://github.com/wang-bin/ugs
  *
@@ -12,6 +13,7 @@
 //#include <wayland-egl-core.h>
 #include <cassert>
 #include <iostream>
+#include <mutex>
 using namespace std;
 UGS_NS_BEGIN
 // how to get current function result type easily?
@@ -65,11 +67,30 @@ public:
             wl_egl_window_destroy(win);
     }
 
+    bool size(int* w, int* h) const override {
+        if (!nativeHandle())
+            return false;
+        const scoped_lock lock(size_mutex_);
+        if (w)
+            *w = w_;
+        if (h)
+            *h = h_;
+        return true;
+    }
+
     void resize(int w, int h) override {
-        wl_egl_window_resize(static_cast<wl_egl_window*>(nativeHandle()), w, h, 0, 0);
-        WaylandSurface::resize(w, h);
+        const scoped_lock lock(size_mutex_);
+// A zero configure dimension leaves the choice to the client.
+        if (w > 0)
+            w_ = w;
+        if (h > 0)
+            h_ = h;
+        if (auto* win = static_cast<wl_egl_window*>(nativeHandle()))
+            wl_egl_window_resize(win, w_, h_, 0, 0);
+        WaylandSurface::resize(w_, h_);
     }
 private:
+    mutable mutex size_mutex_;
     int w_ = 1920, h_ = 1080;
 };
 
