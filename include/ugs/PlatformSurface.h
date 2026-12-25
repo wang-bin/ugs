@@ -70,6 +70,8 @@ public:
     void setEventCallback(const std::function<void()>& cb); // TODO: void(Event) as callback and remove event queue which can be implemented externally
     //
     void resetNativeHandle(void* h);
+// Recreate the context only if the caller's window is still attached.
+    void resetContext(void* handle);
     void* nativeHandle() const;
     uint64_t nativeHandleGeneration() const;
     /*!

@@ -151,6 +151,18 @@ void PlatformSurface::resetNativeHandle(void* handle)
         PlatformSurface::resize(w, h);
 }
 
+void PlatformSurface::resetContext(void* handle)
+{
+    const scoped_lock lock(d->handle_mtx);
+    if (!handle || handle != nativeHandle())
+        return;
+// Reuse the handle event without replacing the native window or its observers.
+    Event e;
+    e.type = Event::NativeHandle;
+    e.handle = {handle, handle, ++d->generation};
+    pushEvent(std::move(e));
+}
+
 void PlatformSurface::setNativeHandleChangeCallback(const function<void(void*)>& cb)
 {
     d->handle_cb = cb;

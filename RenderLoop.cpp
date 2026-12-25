@@ -32,6 +32,7 @@ public:
     RenderContext ctx; // TODO: if use the same context, use shared_ptr, deleter is destroyRenderContext
     int width = 0;
     int height = 0;
+    bool pending_resize = false;
 };
 class RenderLoop::Private
 {
@@ -246,7 +247,7 @@ PlatformSurface* RenderLoop::process(shared_ptr<SurfaceContext> sp)
     auto unlock = [this](void* c) { unlockRenderContext(c); };
     unique_ptr<void, decltype(unlock)> guard(ctx, unlock);
     lockRenderContext(ctx);
-    activateRenderContext(surface, ctx);
+    bool active = activateRenderContext(surface, ctx);
     PlatformSurface::Event e{};
     while (surface->popEvent(e)) {
         if (e.type == PlatformSurface::Event::Close) {
@@ -274,6 +275,12 @@ PlatformSurface* RenderLoop::process(shared_ptr<SurfaceContext> sp)
         } else if (e.type == PlatformSurface::Event::Resize) {
             sp->width = e.size.width;
             sp->height = e.size.height;
+// A real resize supersedes the cached size, even if activation must be retried.
+            if (sp->pending_resize && !active) {
+                sp->pending_resize = sp->width > 0 && sp->height > 0;
+                continue;
+            }
+            sp->pending_resize = false;
             std::clog << "PlatformSurface::Event::Resize " << e.size.width << "x" << e.size.height << std::endl;
             if (d->resize_cb)
                 d->resize_cb(surface, e.size.width, e.size.height, ctx);
@@ -295,6 +302,7 @@ PlatformSurface* RenderLoop::process(shared_ptr<SurfaceContext> sp)
                 ctx = nullptr;
             }
             sp->ctx = nullptr;
+            sp->pending_resize = false;
             surface->release(); // assume createRenderContext() will not call any gl command, so surface->acquire() is not required.
 // Always retire the old context, but only create and publish the latest attachment.
             if (!e.handle.after || e.handle.generation != surface->nativeHandleGeneration())
@@ -312,17 +320,28 @@ PlatformSurface* RenderLoop::process(shared_ptr<SurfaceContext> sp)
             if (d->ctx_created_cb)
                 d->ctx_created_cb(surface, ctx);
             sp->ctx = ctx;
+// An in-place reset has no native resize event. Keep the size across failed acquire or activation.
+            sp->pending_resize = e.handle.before == e.handle.after && sp->width > 0 && sp->height > 0;
             if (!surface->acquire())
                 return surface;
             lockRenderContext(ctx);
             guard.reset(ctx);
-            activateRenderContext(surface, ctx);
+            active = activateRenderContext(surface, ctx);
         }
     }
     if (!ctx) {
         std::clog << "no gfx context. skip rendering..." << std::endl;
         surface->release();
         return surface;
+    }
+    if (sp->pending_resize) {
+        if (!active) {
+            surface->release();
+            return surface;
+        }
+        sp->pending_resize = false;
+        if (d->resize_cb)
+            d->resize_cb(surface, sp->width, sp->height, ctx);
     }
     if (d->draw_cb && d->draw_cb(surface, ctx)) { // not onDraw(surface) with surface is ok, because context is current
         int changes = 0;
