@@ -103,6 +103,9 @@ public:
     bool closed = false;
     PlatformSurface::Type type = PlatformSurface::Type::Default;
     atomic<void*> native_handle{nullptr};
+    atomic<uint64_t> generation{0};
+// A handle change may itself post resize events, so keep it separate from event_mtx.
+    mutex handle_mtx;
     std::function<void(void*)> handle_cb = nullptr;
     std::function<void()> cb = nullptr;
     mpsc_fifo<PlatformSurface::Event> events;
@@ -127,17 +130,19 @@ PlatformSurface::Type PlatformSurface::type() const
 
 void PlatformSurface::resetNativeHandle(void* handle)
 {
+    const scoped_lock lock(d->handle_mtx);
     const auto old = d->native_handle.load(memory_order::relaxed);
     if (old == handle) // TODO: no check, used to check resize in callback
         return;
+// Invalidate pending creation even when the same handle is about to be reattached.
+    const auto generation = ++d->generation;
     d->native_handle.store(handle, memory_order::release);
     // NativeHandleEvent must be posted after nativeHandleForGL is valid, before resize
     if (d->handle_cb)
         d->handle_cb(old);
     Event e;
     e.type = Event::NativeHandle;
-    e.handle.before = old;
-    e.handle.after = handle;
+    e.handle = {old, handle, generation};
     pushEvent(std::move(e));
     if (!handle)
         return;
@@ -154,6 +159,11 @@ void PlatformSurface::setNativeHandleChangeCallback(const function<void(void*)>&
 void* PlatformSurface::nativeHandle() const
 {
     return d->native_handle.load(memory_order::acquire);
+}
+
+uint64_t PlatformSurface::nativeHandleGeneration() const
+{
+    return d->generation.load(memory_order::acquire);
 }
 
 void PlatformSurface::setEventCallback(const function<void()>& cb)
@@ -177,6 +187,7 @@ void PlatformSurface::close()
         const scoped_lock lock(d->event_mtx);
         if (std::exchange(d->closed, true))
             return;
+        ++d->generation;
         d->events.push(Event{Event::Close});
         cb = d->cb;
     }
