@@ -317,6 +317,9 @@ PlatformSurface* RenderLoop::process(shared_ptr<SurfaceContext> sp)
             lockRenderContext(ctx);
             guard.reset(ctx);
             activateRenderContext(surface, ctx);
+// An in-place reset has no native resize event of its own.
+            if (e.handle.before == e.handle.after && sp->width > 0 && sp->height > 0 && d->resize_cb)
+                d->resize_cb(surface, sp->width, sp->height, ctx);
         }
     }
     if (!ctx) {
