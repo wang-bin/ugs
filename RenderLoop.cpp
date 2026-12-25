@@ -278,24 +278,33 @@ PlatformSurface* RenderLoop::process(shared_ptr<SurfaceContext> sp)
             if (d->resize_cb)
                 d->resize_cb(surface, e.size.width, e.size.height, ctx);
 #if defined(__ANDROID__) || defined(ANDROID)
-            submitRenderContext(surface, ctx);
-            surface->submit();
+            if (ctx) {
+                submitRenderContext(surface, ctx);
+                surface->submit();
+            }
             // workaround for android wrong display rect. also force iOS resize rbo because makeCurrent is not always called in current implementation
             // if (d->draw_cb && d->draw_cb(surface, ctx)) // for all platforms? // for iOS, render in a correct viewport before swapBuffers
 #endif
         } else if (e.type == PlatformSurface::Event::NativeHandle) {
             std::clog << surface << "->PlatformSurface::Event::NativeHandle: " << e.handle.before << ">>>" << e.handle.after << std::endl;
-            if (e.handle.before && ctx) {
+            if (ctx) {
                 if (d->ctx_destroy_cb)
                     d->ctx_destroy_cb(surface, ctx);
                 guard.reset();
                 destroyRenderContext(surface, ctx);
+                ctx = nullptr;
             }
             sp->ctx = nullptr;
             surface->release(); // assume createRenderContext() will not call any gl command, so surface->acquire() is not required.
-            if (!e.handle.after)
+// Always retire the old context, but only create and publish the latest attachment.
+            if (!e.handle.after || e.handle.generation != surface->nativeHandleGeneration())
                 return surface;
             ctx = createRenderContext(surface);
+            if (e.handle.generation != surface->nativeHandleGeneration()) {
+                if (ctx)
+                    destroyRenderContext(surface, ctx);
+                return surface;
+            }
             if (!ctx) { // ss will be destroyed if not pushed to list
                 std::clog << "ERROR! Failed to create rendering context! platform surface handle: " << surface->nativeHandle() << std::endl;
                 return surface; // already release(). FIXME

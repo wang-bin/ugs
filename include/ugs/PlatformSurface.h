@@ -42,6 +42,7 @@ public:
         struct NativeHandleEvent {
             void* before;
             void* after;
+            uint64_t generation;
         };
         union {
             ResizeEvent size;
@@ -70,6 +71,7 @@ public:
     //
     void resetNativeHandle(void* h);
     void* nativeHandle() const;
+    uint64_t nativeHandleGeneration() const;
     /*!
       \brief nativeHandleForGL
       used to create GL context. It can be different with nativeHandle, for example android nativeHandle() is a Surface ptr, while nativeHandleForGL() is ANativeWindow.
