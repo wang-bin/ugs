@@ -1,5 +1,6 @@
 /*
- * Copyright (c) 2017-2024 WangBin <wbsecg1 at gmail.com>
+ * Copyright (c) 2017-2026 WangBin <wbsecg1 at gmail.com>
+ * AI participated
  * Universal Graphics Surface
  * Source code: https://github.com/wang-bin/ugs
  *
@@ -51,13 +52,12 @@ class WaylandEGLSurface final : public WaylandSurface
 {
 public:
     WaylandEGLSurface() : WaylandSurface() {
-        if (!display_)
+        if (!configured_)
             return;
         if (!load_once())
             return;
         wl_egl_window* eglwin = wl_egl_window_create(surface_, w_, h_);
         resetNativeHandle(reinterpret_cast<void*>(eglwin));
-        wl_display_roundtrip(display_);
     }
     ~WaylandEGLSurface() override {
         wl_egl_window *win = static_cast<wl_egl_window*>(nativeHandle());
@@ -66,11 +66,10 @@ public:
     }
 
     void resize(int w, int h) override {
-        wl_egl_window_resize(static_cast<wl_egl_window*>(nativeHandle()), w, h, 0, 0);
         WaylandSurface::resize(w, h);
+        if (auto* win = static_cast<wl_egl_window*>(nativeHandle()))
+            wl_egl_window_resize(win, w_, h_, 0, 0);
     }
-private:
-    int w_ = 1920, h_ = 1080;
 };
 
 PlatformSurface* create_wayland_surface(void*) { return new WaylandEGLSurface(); }
