@@ -282,6 +282,16 @@ void WaylandSurface::processEvents()
 {
     if (!configured_)
         return;
+// EGL may stop reading while playback is paused. A read feeds all queues on
+// the display and may wait for other readers, so hold neither dispatch lock.
+    if (wl_display_prepare_read_queue(display_, queue_) == 0) {
+        pollfd fd{wl_display_get_fd(display_), POLLIN, 0};
+        if (poll(&fd, 1, 0) > 0 && (fd.revents & POLLIN))
+            wl_display_read_events(display_);
+        else
+            wl_display_cancel_read(display_);
+    }
+// If preparation failed because events were already queued, dispatch them now.
     auto& c = connection();
     {
         const scoped_lock lock(c.lock);
